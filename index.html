@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>La Machine à Explorer le Temps - Ultimate Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --zoom: 1; 
+            --header-height: 70px;
+        }
+
+        body {
+            background-color: #0b1120;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+            overflow: hidden; 
+            touch-action: none;
+            overscroll-behavior-x: none;
+        }
+
+        h1, h2, h3, h4, .font-serif {
+            font-family: 'Playfair Display', serif;
+        }
+
+        /* CATÉGORIES ET COULEURS */
+        .cat-storia { background-color: #ef4444; color: white; } 
+        .cat-letteratura { background-color: #8b5cf6; color: white; } 
+        .cat-arte { background-color: #f59e0b; color: white; } 
+        .cat-scienza { background-color: #3b82f6; color: white; } 
+        .cat-pop { background-color: #10b981; color: white; } 
+
+        .border-cat-storia { border-color: #ef4444; }
+        .border-cat-letteratura { border-color: #8b5cf6; }
+        .border-cat-arte { border-color: #f59e0b; }
+        .border-cat-scienza { border-color: #3b82f6; }
+        .border-cat-pop { border-color: #10b981; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* HEADER */
+        #top-bar {
+            height: var(--header-height);
+            background: rgba(11, 17, 32, 0.85);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1rem;
+            position: fixed;
+            top: 0;
+            width: 100%;
+        }
+
+        .filter-btn { transition: all 0.2s; opacity: 0.5; }
+        .filter-btn.active { opacity: 1; transform: scale(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+
+        #viewport {
+            width: 100vw;
+            height: calc(100vh - var(--header-height) - 50px);
+            margin-top: var(--header-height);
+            overflow-x: auto;
+            overflow-y: hidden;
+            display: flex;
+            align-items: center;
+            cursor: grab;
+        }
+        #viewport:active { cursor: grabbing; }
+
+        #track-container {
+            display: flex;
+            align-items: center;
+            height: 100%;
+            padding: 0 calc(50vw * var(--zoom)); 
+            position: relative;
+        }
+        
+        #central-axis {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, rgba(59,130,246,0.1), #3b82f6, rgba(59,130,246,0.1));
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.8);
+            transform: translateY(-50%);
+            z-index: 1;
+            transition: opacity 0.4s ease;
+        }
+
+        /* --- SYSTÈME DE ZOOM SÉMANTIQUE (NIVEAUX DE DÉTAILS) --- */
+
+        .era-container {
+            width: calc(400px * var(--zoom)); 
+            flex-shrink: 0;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 5;
+        }
+
+        .era-marker {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            font-weight: 900;
+            color: rgba(255,255,255,0.9);
+            text-transform: uppercase;
+            font-family: 'Playfair Display', serif;
+            white-space: nowrap;
+            pointer-events: none;
+            transition: opacity 0.4s ease, transform 0.4s ease, color 0.4s ease;
+        }
+
+        .card, .axis-point, .connector {
+            transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* NIVEAU 1 : DETAIL (Zoom normal) */
+        body.zoom-detail .era-marker {
+            opacity: 0;
+            font-size: 2rem;
+            transform: translate(-50%, -50%) scale(0.5);
+        }
+        body.zoom-detail .card { opacity: 1; pointer-events: auto; transform: scale(1) translateY(0); }
+        body.zoom-detail .axis-point, body.zoom-detail .connector { opacity: 1; }
+
+        /* NIVEAU 2 : MID (Zoom moyen) */
+        body.zoom-mid .era-marker {
+            opacity: 1;
+            font-size: calc(4.5rem * var(--zoom));
+            transform: translate(-50%, -50%) translateY(-80px);
+            text-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            letter-spacing: 0.1em;
+        }
+        body.zoom-mid .card { opacity: 0; pointer-events: none; transform: scale(0.6) translateY(20px); }
+        body.zoom-mid .axis-point { opacity: 0.5; transform: translate(-50%, -50%) scale(0.6); }
+        body.zoom-mid .connector { opacity: 0.2; }
+
+        /* NIVEAU 3 : MACRO (Dézoom max) */
+        body.zoom-macro .era-marker {
+            opacity: 1;
+            font-size: 11px;
+            color: #93c5fd; 
+            transform-origin: left center;
+            transform: translate(0%, -50%) rotate(-45deg) translate(10px, -15px);
+            text-shadow: none;
+            letter-spacing: 1px;
+        }
+        body.zoom-macro .card { opacity: 0; pointer-events: none; transform: scale(0); }
+        body.zoom-macro .axis-point, body.zoom-macro .connector { opacity: 0; }
+        body.zoom-macro #central-axis { opacity: 0.3; }
+
+        /* NŒUDS DE LA TIMELINE */
+        .time-node {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 90%;
+            position: relative;
+            z-index: 10;
+            width: calc(240px * var(--zoom)); 
+            flex-shrink: 0; 
+        }
+
+        .time-node.dimmed { opacity: 0.1; filter: grayscale(100%); pointer-events: none; }
+
+        .node-top, .node-bottom { height: 45%; width: 100%; display: flex; flex-direction: column; align-items: center; }
+        .node-top { justify-content: flex-end; padding-bottom: 25px; }
+        .node-bottom { justify-content: flex-start; padding-top: 25px; }
+
+        .card {
+            background: rgba(30, 41, 59, 0.9);
+            backdrop-filter: blur(5px);
+            border-radius: 10px;
+            width: 190px;
+            padding: 8px;
+            border-top: 4px solid;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            cursor: pointer;
+        }
+        .card:hover { z-index: 30; background: #334155; }
+        body.zoom-detail .card:hover { transform: translateY(-8px) scale(1.1); }
+        
+        .card-img {
+            width: 100%;
+            height: 140px;
+            object-fit: cover;
+            object-position: top center;
+            border-radius: 6px;
+            background-color: #0f172a;
+            margin-bottom: 8px;
+        }
+
+        .axis-point {
+            width: 12px; height: 12px; background: #0f172a; border: 3px solid white; border-radius: 50%;
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2;
+        }
+        body.zoom-detail .card:hover ~ .axis-point { transform: translate(-50%, -50%) scale(1.8); background: #3b82f6; }
+        
+        .connector { position: absolute; left: 50%; width: 1px; background-color: rgba(255,255,255,0.2); z-index: 1; }
+        .connector.top { top: 50%; bottom: 45%; }
+        .connector.bottom { top: 45%; bottom: 50%; }
+
+        /* MINI-MAP (NAVIGATEUR) */
+        #navigator {
+            position: fixed; bottom: 0; left: 0; right: 0; height: 50px;
+            background: rgba(11, 17, 32, 0.9); border-top: 1px solid rgba(255,255,255,0.05);
+            z-index: 40; display: flex; align-items: center; justify-content: flex-start; gap: 15px; overflow-x: auto; padding: 0 20px;
+        }
+        .era-btn {
+            color: #64748b; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px;
+            white-space: nowrap; padding: 10px 0; position: relative; transition: color 0.3s; cursor: pointer;
+        }
+        .era-btn:hover { color: #cbd5e1; }
+        .era-btn.active { color: #f8fafc; border-bottom: 2px solid #3b82f6; }
+
+        /* MODALE */
+        #modal-overlay { backdrop-filter: blur(10px); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+        #modal-overlay.active { opacity: 1; pointer-events: auto; }
+        #modal-content { transform: scale(0.95); opacity: 0; transition: all 0.3s; }
+        #modal-overlay.active #modal-content { transform: scale(1); opacity: 1; }
+        #modal-img { max-height: 45vh; width: 100%; object-fit: contain; background: #e2e8f0; padding: 10px; }
+
+        #zoom-hint {
+            position: fixed; top: 85px; left: 50%; transform: translateX(-50%);
+            background: rgba(59,130,246,0.9); padding: 8px 20px; border-radius: 20px; font-size: 0.8rem;
+            color: white; z-index: 30; pointer-events: none; opacity: 1; transition: opacity 1s; font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+        }
+
+        @media screen and (max-width: 768px) {
+            :root { --header-height: 110px; } 
+            #top-bar { flex-direction: column; justify-content: center; gap: 10px; }
+            h1 { font-size: 1.4rem; }
+            .card { width: 150px; }
+            .card-img { height: 115px; }
+        }
+    </style>
+</head>
+<body class="zoom-detail">
+
+    <header id="top-bar">
+        <div>
+            <h1 class="font-bold font-serif text-white tracking-wide">La Machine à Explorer le Temps</h1>
+        </div>
+        <div class="flex gap-2 overflow-x-auto no-scrollbar w-full md:w-auto justify-start md:justify-end pb-1 md:pb-0">
+            <button class="filter-btn active px-4 py-1.5 rounded-full bg-slate-700 text-white text-xs font-bold whitespace-nowrap" data-filter="Tous">Tous</button>
+            <button class="filter-btn px-3 py-1.5 rounded-full bg-red-900 text-white text-xs font-bold whitespace-nowrap border border-red-500" data-filter="Histoire">👑 Histoire & Société</button>
+            <button class="filter-btn px-3 py-1.5 rounded-full bg-purple-900 text-white text-xs font-bold whitespace-nowrap border border-purple-500" data-filter="Littérature">📚 Pensée & Lettres</button>
+            <button class="filter-btn px-3 py-1.5 rounded-full bg-yellow-900 text-white text-xs font-bold whitespace-nowrap border border-yellow-500" data-filter="Art">🎨 Art & Cinéma</button>
+            <button class="filter-btn px-3 py-1.5 rounded-full bg-blue-900 text-white text-xs font-bold whitespace-nowrap border border-blue-500" data-filter="Science">🔬 Science & Géo</button>
+            <button class="filter-btn px-3 py-1.5 rounded-full bg-emerald-700 text-white text-xs font-bold whitespace-nowrap border border-emerald-400" data-filter="Pop Culture">📺 Pop & Sport</button>
+        </div>
+    </header>
+
+    <div id="zoom-hint">Pincez pour dézoomer (Vue globale incluse) ou Ctrl+Molette</div>
+
+    <main id="viewport" class="no-scrollbar">
+        <div id="track-container">
+            <div id="central-axis"></div>
+            <!-- Dynamic Content Injected Here -->
+        </div>
+    </main>
+
+    <nav id="navigator" class="no-scrollbar">
+        <!-- Dynamic Navigator Injected Here -->
+    </nav>
+
+    <div id="modal-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6">
+        <div id="modal-content" class="bg-slate-50 rounded-xl shadow-2xl max-w-4xl w-full max-h-[95vh] flex flex-col md:flex-row overflow-hidden relative text-slate-800">
+            <button id="close-modal" class="absolute top-3 right-3 z-10 bg-slate-900/50 hover:bg-slate-900 text-white rounded-full w-9 h-9 flex items-center justify-center transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            <div class="md:w-5/12 bg-slate-200 flex items-center justify-center relative">
+                <img id="modal-img" src="" alt="Portrait">
+            </div>
+            <div class="md:w-7/12 p-6 md:p-8 overflow-y-auto">
+                <span id="modal-category" class="inline-block px-3 py-1 rounded text-[10px] font-bold uppercase tracking-wider mb-2 text-white"></span>
+                <p id="modal-year" class="text-sm font-semibold text-slate-500 mb-1"></p>
+                <h2 id="modal-title" class="text-2xl md:text-4xl font-bold text-slate-900 mb-3 font-serif leading-tight"></h2>
+                
+                <h4 class="text-sm font-bold text-slate-700 mb-1 border-b border-slate-300 pb-1">Qui est-ce / Qu'est-ce que c'est</h4>
+                <p id="modal-short" class="text-slate-600 mb-4 text-sm md:text-base italic"></p>
+                
+                <h4 class="text-sm font-bold text-slate-700 mb-1 border-b border-slate-300 pb-1">En savoir plus</h4>
+                <p id="modal-long" class="text-slate-700 text-sm md:text-sm leading-relaxed mb-6"></p>
+                
+                <a id="modal-link" href="#" target="_blank" class="block w-full text-center px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors text-sm shadow">
+                    Lire la biographie complète sur Wikipédia ↗
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // LA BASE DE DONNÉES UNIFIÉE
+        const database = [
+            // GÉOGRAPHIE & LIEUX (Science)
+            { id: "alpi", era: "Géographie", order: -10000, cat: "Science", year: "4 809 m", name: "Les Alpes et le Mont Blanc", searchFr: "Massif du Mont-Blanc", shortDesc: "La frontière naturelle orientale massive.", longDesc: "Le Mont Blanc est le plus haut sommet d'Europe occidentale. Berceau mondial de l'alpinisme." },
+            { id: "pirenei", era: "Géographie", order: -9999, cat: "Science", year: "3 404 m", name: "Les Pyrénées", searchFr: "Pyrénées", shortDesc: "Chaîne montagneuse au sud.", longDesc: "Agit comme un obstacle historique majeur aux invasions de la péninsule Ibérique." },
+            { id: "senna", era: "Géographie", order: -9998, cat: "Science", year: "777 km", name: "La Seine", searchFr: "Seine", shortDesc: "Le fleuve emblématique traversant Paris.", longDesc: "Artère navigable majeure reliant la capitale au Havre. A inspiré des générations de peintres." },
+            { id: "loira", era: "Géographie", order: -9997, cat: "Science", year: "1 006 km", name: "La Loire", searchFr: "Loire (fleuve)", shortDesc: "Le « Fleuve des Rois ».", longDesc: "Sa vallée est constellée de somptueux châteaux de la Renaissance." },
+            { id: "mediterraneo", era: "Géographie", order: -9996, cat: "Science", year: "Sud", name: "La Mer Méditerranée", searchFr: "Mer Méditerranée", shortDesc: "La façade maritime sud.", longDesc: "Carrefour d'échanges avec l'Orient. Son climat attire un tourisme mondial (Côte d'Azur)." },
+            { id: "massicciocentrale", era: "Géographie", order: -9995, cat: "Science", year: "1 885 m", name: "Le Massif Central", searchFr: "Massif central", shortDesc: "Vaste plateau montagneux.", longDesc: "Terroir rural authentique célèbre pour sa chaîne de volcans endormis." },
+            { id: "rodano", era: "Géographie", order: -9994, cat: "Science", year: "812 km", name: "Le Rhône", searchFr: "Rhône", shortDesc: "Fleuve puissant.", longDesc: "Axe vital pour la ville de Lyon, il alimente le réseau hydroélectrique national." },
+            { id: "atlantico", era: "Géographie", order: -9993, cat: "Science", year: "Ouest", name: "L'Océan Atlantique", searchFr: "Océan Atlantique", shortDesc: "Façade Ouest.", longDesc: "Des falaises bretonnes aux immenses plages aquitaines. Offre des paysages sauvages balayés par les vents." },
+            { id: "corsica", era: "Géographie", order: -9992, cat: "Science", year: "8 680 km²", name: "La Corse", searchFr: "Corse", shortDesc: "L'Île de Beauté.", longDesc: "Identité culturelle forte, paysages montagneux majestueux, berceau de Napoléon." },
+            { id: "giura", era: "Géographie", order: -9991, cat: "Science", year: "1 720 m", name: "Le Jura et les Vosges", searchFr: "Massif du Jura", shortDesc: "Montagnes forestières.", longDesc: "À la frontière allemande et suisse. Réputés pour leurs immenses forêts de conifères." },
+
+            // HISTOIRE & DIRIGEANTS
+            { id: "vercingetorige", era: "Antiquité", order: -52, cat: "Histoire", year: "82 - 46 av. J.-C.", name: "Vercingétorix", searchFr: "Vercingétorix", shortDesc: "Chef gaulois héroïque.", longDesc: "Unifia les tribus gauloises contre César. Vaincu à Alésia." },
+            { id: "clodoveo", era: "Royaumes Francs", order: 496, cat: "Histoire", year: "466 - 511", name: "Clovis Ier", searchFr: "Clovis_Ier", shortDesc: "Premier roi des Francs.", longDesc: "Son baptême marque le début de la nation française chrétienne et de l'alliance avec l'Église." },
+            { id: "carlomartello", era: "Royaumes Francs", order: 732, cat: "Histoire", year: "688 - 741", name: "Charles Martel", searchFr: "Charles_Martel", shortDesc: "Défenseur de l'Europe.", longDesc: "Stoppa l'avancée arabe à Poitiers en 732, défendant l'Occident chrétien." },
+            { id: "carlomagno", era: "Empire Carolingien", order: 800, cat: "Histoire", year: "742 - 814", name: "Charlemagne", searchFr: "Charlemagne", shortDesc: "Empereur du Saint-Empire romain germanique.", longDesc: "Unifia l'Europe occidentale. Patron de l'éducation (Renaissance carolingienne)." },
+            { id: "ugocapeto", era: "Moyen Âge", order: 987, cat: "Histoire", year: "940 - 996", name: "Hugues Capet", searchFr: "Hugues_Capet", shortDesc: "Fondateur de la dynastie capétienne.", longDesc: "Élu Roi des Francs, sa famille régnera sur la France en instaurant l'hérédité." },
+            { id: "guglielmo", era: "Moyen Âge", order: 1066, cat: "Histoire", year: "1028 - 1087", name: "Guillaume le Conquérant", searchFr: "Guillaume_le_Conquérant", shortDesc: "Duc de Normandie, Roi d'Angleterre.", longDesc: "Sa victoire à Hastings fusionna les cultures anglo-saxonnes et franco-normandes." },
+            { id: "eleonora", era: "Moyen Âge", order: 1152, cat: "Histoire", year: "1122 - 1204", name: "Aliénor d'Aquitaine", searchFr: "Aliénor_d'Aquitaine", shortDesc: "Reine de France et d'Angleterre.", longDesc: "Mécène des troubadours et figure d'un immense pouvoir politique médiéval." },
+            { id: "filippoaugusto", era: "Moyen Âge", order: 1200, cat: "Histoire", year: "1165 - 1223", name: "Philippe II Auguste", searchFr: "Philippe_II_Auguste", shortDesc: "Le premier « Roi de France ».", longDesc: "Construisit le Louvre, pava Paris et étendit le domaine royal." },
+            { id: "luigi9", era: "Moyen Âge", order: 1250, cat: "Histoire", year: "1214 - 1270", name: "Saint Louis (Louis IX)", searchFr: "Louis_IX", shortDesc: "Le roi croisé.", longDesc: "Vénéré comme modèle de justice. Fit construire la Sainte-Chapelle." },
+            { id: "filippo4", era: "Moyen Âge", order: 1300, cat: "Histoire", year: "1268 - 1314", name: "Philippe IV le Bel", searchFr: "Philippe_IV_le_Bel", shortDesc: "Roi implacable.", longDesc: "Détruisit l'ordre des Templiers pour s'emparer de leurs richesses." },
+            { id: "giovannadarco", era: "Guerre de Cent Ans", order: 1429, cat: "Histoire", year: "1412 - 1431", name: "Jeanne d'Arc", searchFr: "Jeanne_d'Arc", shortDesc: "Héroïne nationale mystique.", longDesc: "Renversa le cours de la Guerre de Cent Ans contre les Anglais. Brûlée vive." },
+            { id: "carlo7", era: "Guerre de Cent Ans", order: 1450, cat: "Histoire", year: "1403 - 1461", name: "Charles VII", searchFr: "Charles VII (roi de France)", shortDesc: "Le « Victorieux ».", longDesc: "Chassa les Anglais et créa la première armée permanente." },
+            { id: "luigi11", era: "Renaissance", order: 1470, cat: "Histoire", year: "1423 - 1483", name: "Louis XI", searchFr: "Louis XI", shortDesc: "L'« Universelle Aragne ».", longDesc: "Par ruse, brisa le pouvoir des nobles centralisant la nation." },
+            { id: "francesco1", era: "Renaissance", order: 1515, cat: "Histoire", year: "1494 - 1547", name: "François Ier", searchFr: "François_Ier_(roi_de_France)", shortDesc: "Monarque absolu de la Renaissance.", longDesc: "Mécène (invita de Vinci) et unificateur linguistique (Ordonnance de Villers-Cotterêts)." },
+            { id: "caterinamedici", era: "Renaissance", order: 1560, cat: "Histoire", year: "1519 - 1589", name: "Catherine de Médicis", searchFr: "Catherine_de_Médicis", shortDesc: "Reine Mère.", longDesc: "Légende sombre, domina la politique lors des sanglantes guerres de religion." },
+            { id: "enrico4", era: "Renaissance", order: 1598, cat: "Histoire", year: "1553 - 1610", name: "Henri IV", searchFr: "Henri_IV_(roi_de_France)", shortDesc: "Le « Bon Roi Henri ».", longDesc: "Converti au catholicisme, pacifia la France avec l'Édit de Nantes." },
+            { id: "mariamedici", era: "Grand Siècle", order: 1610, cat: "Histoire", year: "1575 - 1642", name: "Marie de Médicis", searchFr: "Marie de Médicis", shortDesc: "Régente et protectrice des arts.", longDesc: "Fit construire le Palais du Luxembourg et commanda de grandes œuvres à Rubens." },
+            { id: "richelieu", era: "Grand Siècle", order: 1624, cat: "Histoire", year: "1585 - 1642", name: "Cardinal de Richelieu", searchFr: "Armand-Jean du Plessis de Richelieu", shortDesc: "Théoricien de la « Raison d'État ».", longDesc: "Premier ministre machiavélique, détruisit le pouvoir noble pour centraliser l'autorité." },
+            { id: "mazarino", era: "Grand Siècle", order: 1650, cat: "Histoire", year: "1602 - 1661", name: "Cardinal Mazarin", searchFr: "Jules Mazarin", shortDesc: "Sauveur de la monarchie.", longDesc: "Survécut à la Fronde, laissant à Louis XIV un royaume pacifié." },
+            { id: "colbert", era: "Grand Siècle", order: 1665, cat: "Histoire", year: "1619 - 1683", name: "Jean-Baptiste Colbert", searchFr: "Jean-Baptiste Colbert", shortDesc: "Architecte économique.", longDesc: "Père du « Colbertisme », développa les manufactures de luxe et la marine." },
+            { id: "luigi14", era: "Grand Siècle", order: 1682, cat: "Histoire", year: "1638 - 1715", name: "Louis XIV (Le Roi Soleil)", searchFr: "Louis_XIV", shortDesc: "Apogée de l'Absolutisme.", longDesc: "Construisit Versailles pour domestiquer la noblesse, mais ruina le pays par la guerre." },
+
+            // SIÈCLE DES LUMIÈRES & RÉVOLUTION
+            { id: "luigi16", era: "Révolution", order: 1789, cat: "Histoire", year: "1754 - 1793", name: "Louis XVI", searchFr: "Louis_XVI", shortDesc: "Le dernier roi absolu.", longDesc: "Incapable de gérer le déficit, emporté par les événements et guillotiné." },
+            { id: "mariantonietta", era: "Révolution", order: 1789, cat: "Histoire", year: "1755 - 1793", name: "Marie-Antoinette", searchFr: "Marie-Antoinette_d'Autriche", shortDesc: "Reine décapitée.", longDesc: "Symbole des excès de la cour (« Madame Déficit »)." },
+            { id: "danton", era: "Révolution", order: 1792, cat: "Histoire", year: "1759 - 1794", name: "Georges Danton", searchFr: "Georges_Danton", shortDesc: "Le grand orateur.", longDesc: "Tribun révolutionnaire, exécuté pour avoir tenté d'arrêter la Terreur." },
+            { id: "robespierre", era: "Révolution", order: 1793, cat: "Histoire", year: "1758 - 1794", name: "Maximilien de Robespierre", searchFr: "Maximilien_de_Robespierre", shortDesc: "L'Incorruptible.", longDesc: "Leader radical jacobin, architecte du régime de la Terreur." },
+            { id: "olympe", era: "Révolution", order: 1793, cat: "Histoire", year: "1748 - 1793", name: "Olympe de Gouges", searchFr: "Olympe de Gouges", shortDesc: "Pionnière du féminisme.", longDesc: "Rédactrice de la Déclaration des droits de la femme, guillotinée." },
+            { id: "marat", era: "Révolution", order: 1793, cat: "Histoire", year: "1743 - 1793", name: "Jean-Paul Marat", searchFr: "Jean-Paul_Marat", shortDesc: "Journaliste radical.", longDesc: "Voix sanguinaire des sans-culottes, assassiné dans sa baignoire." },
+
+            // LE XIXe SIÈCLE
+            { id: "napoleone", era: "XIXe Siècle", order: 1804, cat: "Histoire", year: "1769 - 1821", name: "Napoléon Bonaparte", searchFr: "Napoléon_Ier", shortDesc: "Empereur des Français.", longDesc: "Stratège militaire, conquit l'Europe et structura le droit civil moderne." },
+            { id: "talleyrand", era: "XIXe Siècle", order: 1815, cat: "Histoire", year: "1754 - 1838", name: "Talleyrand", searchFr: "Charles-Maurice de Talleyrand-Périgord", shortDesc: "Diplomate caméléon.", longDesc: "Servit et trahit 6 régimes, sauvant la France au Congrès de Vienne." },
+            { id: "luigi18", era: "XIXe Siècle", order: 1815, cat: "Histoire", year: "1755 - 1824", name: "Louis XVIII", searchFr: "Louis XVIII", shortDesc: "Roi de la Restauration.", longDesc: "Monarque pragmatique qui concéda une Charte constitutionnelle." },
+            { id: "luigifilippo", era: "XIXe Siècle", order: 1830, cat: "Histoire", year: "1773 - 1850", name: "Louis-Philippe Ier", searchFr: "Louis-Philippe Ier", shortDesc: "Le « Roi des Français ».", longDesc: "Soutenu par la bourgeoisie, accéléra la révolution industrielle." },
+            { id: "napoleone3", era: "XIXe Siècle", order: 1852, cat: "Histoire", year: "1808 - 1873", name: "Napoléon III", searchFr: "Napoléon III", shortDesc: "Le Second Empire.", longDesc: "Géra la grande transformation urbanistique de Paris par Haussmann." },
+            { id: "thiers", era: "XIXe Siècle", order: 1871, cat: "Histoire", year: "1797 - 1877", name: "Adolphe Thiers", searchFr: "Adolphe Thiers", shortDesc: "Président implacable.", longDesc: "Ordonna la répression militaire sanglante de la Commune de Paris." },
+            { id: "boulanger", era: "XIXe Siècle", order: 1889, cat: "Histoire", year: "1837 - 1891", name: "Georges Boulanger", searchFr: "Georges Boulanger", shortDesc: "Leader populiste.", longDesc: "Faillit renverser la République avec un discours nationaliste extrême." },
+            { id: "dreyfus", era: "XIXe Siècle", order: 1894, cat: "Histoire", year: "1859 - 1935", name: "Alfred Dreyfus", searchFr: "Alfred Dreyfus", shortDesc: "Victime de l'antisémitisme d'État.", longDesc: "Son injuste condamnation déchira la société française." },
+
+            // XXe SIÈCLE POLITIQUE ET DROITS
+            { id: "jaures", era: "XXe Siècle", order: 1914, cat: "Histoire", year: "1859 - 1914", name: "Jean Jaurès", searchFr: "Jean Jaurès", shortDesc: "Leader socialiste pacifiste.", longDesc: "Assassiné à la veille de la Grande Guerre pour son pacifisme." },
+            { id: "clemenceau", era: "XXe Siècle", order: 1918, cat: "Histoire", year: "1841 - 1929", name: "Georges Clemenceau", searchFr: "Georges Clemenceau", shortDesc: "Le « Père la Victoire ».", longDesc: "Maintint le moral de l'armée française lors de la Première Guerre Mondiale." },
+            { id: "briand", era: "XXe Siècle", order: 1926, cat: "Histoire", year: "1862 - 1932", name: "Aristide Briand", searchFr: "Aristide Briand", shortDesc: "Nobel de la Paix.", longDesc: "Diplomate visionnaire qui lutta pour la réconciliation franco-allemande." },
+            { id: "blum", era: "XXe Siècle", order: 1936, cat: "Histoire", year: "1872 - 1950", name: "Léon Blum", searchFr: "Léon Blum", shortDesc: "Leader du Front Populaire.", longDesc: "Signa les Accords de Matignon, garantissant les premiers congés payés." },
+            { id: "moulin", era: "XXe Siècle", order: 1943, cat: "Histoire", year: "1899 - 1943", name: "Jean Moulin", searchFr: "Jean Moulin", shortDesc: "Héros de la Résistance.", longDesc: "Unifia la résistance sous De Gaulle. Torturé à mort par la Gestapo." },
+            { id: "petain", era: "XXe Siècle", order: 1940, cat: "Histoire", year: "1856 - 1951", name: "Philippe Pétain", searchFr: "Philippe Pétain", shortDesc: "Traître d'État.", longDesc: "Héros de Verdun devenu chef du régime collaborationniste de Vichy." },
+            { id: "schuman", era: "Ve République", order: 1950, cat: "Histoire", year: "1886 - 1963", name: "Robert Schuman", searchFr: "Robert Schuman", shortDesc: "Père de l'Europe.", longDesc: "Proposa la CECA pour rendre la guerre franco-allemande « matériellement impossible »." },
+            { id: "monnet", era: "Ve République", order: 1951, cat: "Histoire", year: "1888 - 1979", name: "Jean Monnet", searchFr: "Jean Monnet", shortDesc: "Inspirateur logistique européen.", longDesc: "Conçut l'intégration technique des États pour contourner les nationalismes." },
+            { id: "degaulle", era: "Ve République", order: 1958, cat: "Histoire", year: "1890 - 1970", name: "Charles de Gaulle", searchFr: "Charles_de_Gaulle", shortDesc: "Géant du XXe siècle.", longDesc: "Fondateur de la Ve République, garantit l'indépendance nucléaire." },
+            { id: "pompidou", era: "Ve République", order: 1969, cat: "Histoire", year: "1911 - 1974", name: "Georges Pompidou", searchFr: "Georges_Pompidou", shortDesc: "Président modernisateur.", longDesc: "Lança le TGV, l'industrie nucléaire civile et Airbus." },
+            { id: "giscard", era: "Ve République", order: 1974, cat: "Histoire", year: "1926 - 2020", name: "Valéry Giscard d'Estaing", searchFr: "Valéry Giscard d'Estaing", shortDesc: "Président libéral.", longDesc: "Abaissa la majorité à 18 ans et promulgua la loi sur l'avortement." },
+            { id: "veil", era: "Ve République", order: 1975, cat: "Histoire", year: "1927 - 2017", name: "Simone Veil", searchFr: "Simone_Veil", shortDesc: "Icône des droits.", longDesc: "Rescapée de la Shoah, elle affronta la haine pour légaliser l'avortement." },
+            { id: "mitterrand", era: "Ve République", order: 1981, cat: "Histoire", year: "1916 - 1996", name: "François Mitterrand", searchFr: "François_Mitterrand", shortDesc: "Président socialiste.", longDesc: "Abolit la peine de mort (1981) et transforma Paris avec ses « Grands Travaux »." },
+            { id: "chirac", era: "Ve République", order: 1995, cat: "Histoire", year: "1932 - 2019", name: "Jacques Chirac", searchFr: "Jacques_Chirac", shortDesc: "Figure néo-gaulliste.", longDesc: "Célèbre pour son refus de participer à l'invasion de l'Irak (2003)." },
+
+            // CONTEMPORAINE POLITIQUE ET PARTIS
+            { id: "sarkozy", era: "Époque Contemporaine", order: 2007, cat: "Histoire", year: "1955 - Présent", name: "Nicolas Sarkozy", searchFr: "Nicolas_Sarkozy", shortDesc: "L'Hyper-Président.", longDesc: "Style de rupture, réintégra la France dans le commandement de l'OTAN." },
+            { id: "hollande", era: "Époque Contemporaine", order: 2012, cat: "Histoire", year: "1954 - Présent", name: "François Hollande", searchFr: "François_Hollande", shortDesc: "Président socialiste.", longDesc: "Affronta la vague de terrorisme et légalisa le « Mariage pour Tous »." },
+            { id: "macron", era: "Époque Contemporaine", order: 2017, cat: "Histoire", year: "1977 - Présent", name: "Emmanuel Macron", searchFr: "Emmanuel_Macron", shortDesc: "Président pro-européen.", longDesc: "Détruisit le clivage historique droite-gauche en fondant Renaissance." },
+            { id: "melenchon", era: "Époque Contemporaine", order: 2022, cat: "Histoire", year: "1951 - Présent", name: "Jean-Luc Mélenchon", searchFr: "Jean-Luc_Mélenchon", shortDesc: "Leader de La France Insoumise.", longDesc: "Tribun de la gauche radicale, réclame une VIe République." },
+            { id: "lepen", era: "Époque Contemporaine", order: 2022, cat: "Histoire", year: "1968 - Présent", name: "Marine Le Pen", searchFr: "Marine_Le_Pen", shortDesc: "Leader nationaliste.", longDesc: "A transformé le Rassemblement National en une redoutable machine électorale." },
+            { id: "philippe", era: "Époque Contemporaine", order: 2020, cat: "Histoire", year: "1970 - Présent", name: "Edouard Philippe", searchFr: "Édouard Philippe", shortDesc: "Leader centriste modéré.", longDesc: "Ex-Premier Ministre populaire durant la crise des Gilets Jaunes." },
+            { id: "hidalgo", era: "Époque Contemporaine", order: 2021, cat: "Histoire", year: "1959 - Présent", name: "Anne Hidalgo", searchFr: "Anne Hidalgo", shortDesc: "Maire de Paris.", longDesc: "Exécutrice d'une écologie radicale et de la piétonnisation de la capitale." },
+            { id: "taubira", era: "Époque Contemporaine", order: 2013, cat: "Histoire", year: "1952 - Présent", name: "Christiane Taubira", searchFr: "Christiane Taubira", shortDesc: "Ministre de la Justice.", longDesc: "Oratrice formidable, a porté l'adoption du mariage pour tous." },
+
+            // GRANDS DROITS (Société/Histoire)
+            { id: "dichiarazione", era: "Droits", order: 1789.5, cat: "Histoire", year: "1789", name: "Déclaration des Droits", searchFr: "Déclaration des droits de l'homme et du citoyen de 1789", shortDesc: "Le texte absolu des Lumières.", longDesc: "Pulvérise la société de classes de l'Ancien Régime." },
+            { id: "schiavitu", era: "Droits", order: 1848, cat: "Histoire", year: "1848", name: "Abolition de l'Esclavage", searchFr: "Abolition de l'esclavage", shortDesc: "Fin des chaînes.", longDesc: "Sous l'impulsion de Victor Schœlcher, la République déclare l'esclavage intolérable." },
+            { id: "laicita", era: "Droits", order: 1905, cat: "Histoire", year: "1905", name: "Laïcité de l'État", searchFr: "Loi de séparation des Églises et de l'État", shortDesc: "Séparation État-Église.", longDesc: "Garantit la liberté religieuse privée et l'absolue neutralité de l'espace public." },
+
+            // SCIENCE
+            { id: "descartes", era: "Science", order: 1637, cat: "Science", year: "1596 - 1650", name: "René Descartes", searchFr: "René_Descartes", shortDesc: "Père du rationalisme.", longDesc: "Cogito ergo sum. A inventé la géométrie analytique et imposé le doute méthodique." },
+            { id: "pascal", era: "Science", order: 1642, cat: "Science", year: "1623 - 1662", name: "Blaise Pascal", searchFr: "Blaise_Pascal", shortDesc: "Génie mathématique.", longDesc: "Inventa la calculatrice à 19 ans et posa les lois de la pression." },
+            { id: "fermat", era: "Science", order: 1665, cat: "Science", year: "1607 - 1665", name: "Pierre de Fermat", searchFr: "Pierre de Fermat", shortDesc: "Le « Prince des amateurs ».", longDesc: "Son mythique 'Dernier Théorème' a tenu en échec les mathématiciens pendant 350 ans." },
+            { id: "lavoisier", era: "Science", order: 1789, cat: "Science", year: "1743 - 1794", name: "Antoine Lavoisier", searchFr: "Antoine_Lavoisier", shortDesc: "Père de la chimie moderne.", longDesc: "Prouva la conservation de la masse. Guillotiné sous la Terreur." },
+            { id: "ampere", era: "Science", order: 1820, cat: "Science", year: "1775 - 1836", name: "André-Marie Ampère", searchFr: "André-Marie Ampère", shortDesc: "Le Newton de l'électricité.", longDesc: "Fonda l'électrodynamique classique. L'unité de mesure porte son nom." },
+            { id: "fourier", era: "Science", order: 1822, cat: "Science", year: "1768 - 1830", name: "Joseph Fourier", searchFr: "Joseph Fourier", shortDesc: "Cerveau mathématique de l'ère numérique.", longDesc: "Inventeur des 'Séries de Fourier', indispensables aujourd'hui pour le MP3 et l'IRM." },
+            { id: "champollion", era: "Science", order: 1822.5, cat: "Science", year: "1790 - 1832", name: "J.F. Champollion", searchFr: "Jean-François_Champollion", shortDesc: "Père de l'Égyptologie.", longDesc: "Fut le premier à déchiffrer les hiéroglyphes grâce à la Pierre de Rosette." },
+            { id: "carnot", era: "Science", order: 1824, cat: "Science", year: "1796 - 1832", name: "Sadi Carnot", searchFr: "Sadi Carnot (physicien)", shortDesc: "Fondateur de la thermodynamique.", longDesc: "Théorisa l'efficacité des moteurs à vapeur et le concept d'entropie." },
+            { id: "bernard", era: "Science", order: 1865, cat: "Science", year: "1813 - 1878", name: "Claude Bernard", searchFr: "Claude Bernard", shortDesc: "Père de la médecine expérimentale.", longDesc: "Imposa l'expérimentation rigoureuse en laboratoire contre la théorie pure." },
+            { id: "pasteur", era: "Science", order: 1885, cat: "Science", year: "1822 - 1895", name: "Louis Pasteur", searchFr: "Louis_Pasteur", shortDesc: "Sauveur de l'humanité.", longDesc: "Inventeur de la pasteurisation et du vaccin contre la rage." },
+            { id: "becquerel", era: "Science", order: 1896, cat: "Science", year: "1852 - 1908", name: "Henri Becquerel", searchFr: "Henri Becquerel", shortDesc: "L'ère atomique.", longDesc: "Découvrit par hasard la radioactivité naturelle de l'uranium." },
+            { id: "pierrecurie", era: "Science", order: 1900, cat: "Science", year: "1859 - 1906", name: "Pierre Curie", searchFr: "Pierre Curie", shortDesc: "Physique des cristaux.", longDesc: "Découvrit la piézoélectricité et co-découvrit le Radium avec sa femme." },
+            { id: "mariecurie", era: "Science", order: 1903, cat: "Science", year: "1867 - 1934", name: "Marie Curie", searchFr: "Marie_Curie", shortDesc: "Double Prix Nobel.", longDesc: "Inventa le terme 'radioactivité' et sacrifia sa vie pour la recherche." },
+            { id: "irenecurie", era: "Science", order: 1935, cat: "Science", year: "1897 - 1956", name: "Irène Joliot-Curie", searchFr: "Irène Joliot-Curie", shortDesc: "Nobel 1935.", longDesc: "Fille de Marie Curie, découvrit la radioactivité artificielle vitale en médecine." },
+            { id: "langevin", era: "Science", order: 1915, cat: "Science", year: "1872 - 1946", name: "Paul Langevin", searchFr: "Paul Langevin", shortDesc: "Pionnier du Sonar.", longDesc: "Inventa le premier détecteur sous-marin lors de la Première Guerre Mondiale." },
+            { id: "broglie", era: "Science", order: 1924, cat: "Science", year: "1892 - 1987", name: "Louis de Broglie", searchFr: "Louis de Broglie", shortDesc: "Pilier quantique.", longDesc: "Théorisa que la matière se comporte en partie comme une onde." },
+            { id: "cousteau", era: "Science", order: 1950, cat: "Science", year: "1910 - 1997", name: "Jacques Cousteau", searchFr: "Jacques-Yves Cousteau", shortDesc: "Explorateur sous-marin.", longDesc: "Co-inventeur du scaphandre autonome (Aqualung)." },
+            { id: "montagnier", era: "Science", order: 1983, cat: "Science", year: "1932 - 2022", name: "Luc Montagnier", searchFr: "Luc Montagnier", shortDesc: "Nobel de Médecine.", longDesc: "Son équipe a isolé le rétrovirus responsable du VIH/SIDA." },
+            { id: "barre", era: "Science", order: 1984, cat: "Science", year: "1947 - Présent", name: "F. Barré-Sinoussi", searchFr: "Françoise Barré-Sinoussi", shortDesc: "Co-découvreuse du VIH.", longDesc: "A consacré sa vie entière à la recherche virologique." },
+            { id: "villani", era: "Science", order: 2010, cat: "Science", year: "1973 - Présent", name: "Cédric Villani", searchFr: "Cédric Villani", shortDesc: "Rockstar de la mathématique.", longDesc: "Médaille Fields (2010), a résolu des problèmes complexes sur l'amortissement des gaz." },
+            { id: "charpentier", era: "Science", order: 2020, cat: "Science", year: "1968 - Présent", name: "E. Charpentier", searchFr: "Emmanuelle Charpentier", shortDesc: "Les ciseaux de l'ADN.", longDesc: "Nobel 2020. Co-inventrice du système CRISPR-Cas9 pour modifier le génome humain." },
+
+            // LITTÉRATURE ET PENSÉE
+            { id: "rabelais", era: "Renaissance", order: 1532, cat: "Littérature", year: "1494 - 1553", name: "François Rabelais", searchFr: "François Rabelais", shortDesc: "Humaniste farceur.", longDesc: "Auteur de 'Gargantua', utilisa la farce féroce pour critiquer l'éducation dogmatique." },
+            { id: "montaigne", era: "Renaissance", order: 1580, cat: "Littérature", year: "1533 - 1592", name: "Michel de Montaigne", searchFr: "Michel_de_Montaigne", shortDesc: "Inventeur de l'Essai.", longDesc: "Explora les faiblesses humaines avec une absolue sincérité dans ses 'Essais'." },
+            { id: "corneille", era: "Grand Siècle", order: 1636, cat: "Littérature", year: "1606 - 1684", name: "Pierre Corneille", searchFr: "Pierre Corneille", shortDesc: "Le dilemme héroïque.", longDesc: "Posa les bases de la grande tragédie classique avec 'Le Cid'." },
+            { id: "moliere", era: "Grand Siècle", order: 1668, cat: "Littérature", year: "1622 - 1673", name: "Molière", searchFr: "Molière", shortDesc: "Le Roi de la comédie.", longDesc: "Démasqua hypocrisies et vices bourgeois avec un sarcasme implacable (Le Tartuffe)." },
+            { id: "racine", era: "Grand Siècle", order: 1677, cat: "Littérature", year: "1639 - 1699", name: "Jean Racine", searchFr: "Jean_Racine", shortDesc: "Le maître de la tragédie.", longDesc: "Ses personnages (Phèdre) sont condamnés par un Destin fatal en vers parfaits." },
+            { id: "lafontaine", era: "Grand Siècle", order: 1668.5, cat: "Littérature", year: "1621 - 1695", name: "Jean de La Fontaine", searchFr: "Jean_de_La_Fontaine", shortDesc: "Le moraliste animalier.", longDesc: "Cacha d'âpres critiques contre la cruauté de la Cour sous forme de fables." },
+            { id: "montesquieu", era: "Siècle des Lumières", order: 1748, cat: "Littérature", year: "1689 - 1755", name: "Montesquieu", searchFr: "Montesquieu", shortDesc: "Théoricien de la politique.", longDesc: "Écrivit 'De l'esprit des lois', base de la séparation des pouvoirs." },
+            { id: "voltaire", era: "Siècle des Lumières", order: 1759, cat: "Littérature", year: "1694 - 1778", name: "Voltaire", searchFr: "Voltaire", shortDesc: "L'arme médiatique des Lumières.", longDesc: "Lutta férocement contre l'intolérance religieuse en maniant l'ironie pure." },
+            { id: "rousseau", era: "Siècle des Lumières", order: 1762, cat: "Littérature", year: "1712 - 1778", name: "Jean-Jacques Rousseau", searchFr: "Jean-Jacques_Rousseau", shortDesc: "Le bon sauvage.", longDesc: "Son 'Contrat Social' fut la bible des révolutionnaires." },
+            { id: "diderot", era: "Siècle des Lumières", order: 1772, cat: "Littérature", year: "1713 - 1784", name: "Denis Diderot", searchFr: "Denis_Diderot", shortDesc: "Directeur de l'Encyclopédie.", longDesc: "Défia la censure pour diffuser la connaissance encyclopédique à tous." },
+            { id: "stendhal", era: "XIXe Siècle", order: 1830, cat: "Littérature", year: "1783 - 1842", name: "Stendhal", searchFr: "Stendhal", shortDesc: "Chirurgien de l'âme.", longDesc: "Décrivit l'ambition sociale avec une froideur objective ('Le Rouge et le Noir')." },
+            { id: "balzac", era: "XIXe Siècle", order: 1840, cat: "Littérature", year: "1799 - 1850", name: "Honoré de Balzac", searchFr: "Honoré_de_Balzac", shortDesc: "La Comédie Humaine.", longDesc: "Inventaire maniaque de chaque couche de la société bourgeoise capitaliste." },
+            { id: "hugo", era: "XIXe Siècle", order: 1862, cat: "Littérature", year: "1802 - 1885", name: "Victor Hugo", searchFr: "Victor_Hugo", shortDesc: "Patriarche du Romantisme.", longDesc: "Auteur des 'Misérables', dénonça la fatalité de la pauvreté." },
+            { id: "dumas", era: "XIXe Siècle", order: 1844, cat: "Littérature", year: "1802 - 1870", name: "Alexandre Dumas", searchFr: "Alexandre_Dumas", shortDesc: "Les Trois Mousquetaires.", longDesc: "Le maître mondial du roman historique d'aventure." },
+            { id: "baudelaire", era: "XIXe Siècle", order: 1857, cat: "Littérature", year: "1821 - 1867", name: "Charles Baudelaire", searchFr: "Charles_Baudelaire", shortDesc: "Créateur du 'Spleen'.", longDesc: "Extirpa la beauté pure de la dégradation urbaine dans 'Les Fleurs du Mal'." },
+            { id: "flaubert", era: "XIXe Siècle", order: 1857.5, cat: "Littérature", year: "1821 - 1880", name: "Gustave Flaubert", searchFr: "Gustave_Flaubert", shortDesc: "L'esthète obsessionnel.", longDesc: "Décrivit l'étouffement mortel de la province avec 'Madame Bovary'." },
+            { id: "rimbaud", era: "XIXe Siècle", order: 1873, cat: "Littérature", year: "1854 - 1891", name: "Arthur Rimbaud", searchFr: "Arthur_Rimbaud", shortDesc: "Le voyant.", longDesc: "Révolutionna la poésie mondiale à 18 ans seulement avant de fuir en Afrique." },
+            { id: "zola", era: "XIXe Siècle", order: 1898, cat: "Littérature", year: "1840 - 1902", name: "Émile Zola", searchFr: "Émile_Zola", shortDesc: "Chef du Naturalisme.", longDesc: "Défenseur de Dreyfus avec 'J'accuse' et chantre de la misère ouvrière." },
+            { id: "proust", era: "XXe Siècle", order: 1913, cat: "Littérature", year: "1871 - 1922", name: "Marcel Proust", searchFr: "Marcel_Proust", shortDesc: "L'architecte de la mémoire.", longDesc: "À la recherche du temps perdu, chef-d'œuvre sur la mémoire involontaire." },
+            { id: "celine", era: "XXe Siècle", order: 1932, cat: "Littérature", year: "1894 - 1961", name: "Louis-Ferdinand Céline", searchFr: "Louis-Ferdinand Céline", shortDesc: "Le dynamiteur de la syntaxe.", longDesc: "Injecta l'argot cru de la rue dans son 'Voyage au bout de la nuit'." },
+            { id: "sartre", era: "XXe Siècle", order: 1943, cat: "Littérature", year: "1905 - 1980", name: "Jean-Paul Sartre", searchFr: "Jean-Paul_Sartre", shortDesc: "Pape de l'Existentialisme.", longDesc: "Théorisait la liberté absolue. Refusa volontairement le Prix Nobel." },
+            { id: "camus", era: "XXe Siècle", order: 1942, cat: "Littérature", year: "1913 - 1960", name: "Albert Camus", searchFr: "Albert_Camus", shortDesc: "Philosophe de l'Absurde.", longDesc: "Montra le devoir de solidarité humaine dans 'La Peste'. Nobel en 1957." },
+            { id: "beauvoir", era: "XXe Siècle", order: 1949, cat: "Littérature", year: "1908 - 1986", name: "Simone de Beauvoir", searchFr: "Simone_de_Beauvoir", shortDesc: "Mère du féminisme moderne.", longDesc: "Pulvérisa le mythe du destin biologique féminin avec 'Le Deuxième Sexe'." },
+            { id: "mauriac", era: "XXe Siècle", order: 1952, cat: "Littérature", year: "1885 - 1970", name: "François Mauriac", searchFr: "François Mauriac", shortDesc: "Grande voix morale.", longDesc: "Nobel catholique, dénonciateur implacable de la torture d'État en Algérie." },
+            { id: "ernaux", era: "Époque Contemporaine", order: 2022, cat: "Littérature", year: "1940 - Présent", name: "Annie Ernaux", searchFr: "Annie Ernaux", shortDesc: "Prix Nobel 2022.", longDesc: "Raconte les hontes de l'ascension sociale avec une écriture clinique et froide." },
+
+            // ART ET CINÉMA
+            { id: "fouquet", era: "Moyen Âge", order: 1450, cat: "Art", year: "1420 - 1481", name: "Jean Fouquet", searchFr: "Jean Fouquet", shortDesc: "Inventeur du portrait moderne.", longDesc: "Fusionna la perspective italienne avec le réalisme minutieux flamand." },
+            { id: "poussin", era: "Grand Siècle", order: 1640, cat: "Art", year: "1594 - 1665", name: "Nicolas Poussin", searchFr: "Nicolas Poussin", shortDesc: "Peintre-philosophe classique.", longDesc: "Soumettait la couleur à la plus stricte géométrie intellectuelle." },
+            { id: "lorrain", era: "Grand Siècle", order: 1650, cat: "Art", year: "1600 - 1682", name: "Claude Lorrain", searchFr: "Claude Lorrain", shortDesc: "Anoblit le paysage.", longDesc: "Travaillait obsessionnellement sur la diffraction de la lumière dorée des aubes." },
+            { id: "fragonard", era: "Siècle des Lumières", order: 1767, cat: "Art", year: "1732 - 1806", name: "Jean-Honoré Fragonard", searchFr: "Jean-Honoré Fragonard", shortDesc: "Maître du Rococo.", longDesc: "Capturait la frivolité et l'insouciance de la noblesse pré-révolutionnaire." },
+            { id: "david", era: "Révolution", order: 1793, cat: "Art", year: "1748 - 1825", name: "Jacques-Louis David", searchFr: "Jacques-Louis David", shortDesc: "Le dictateur néoclassique.", longDesc: "Exalta la froideur rationnelle révolutionnaire avec 'La Mort de Marat'." },
+            { id: "ingres", era: "XIXe Siècle", order: 1814, cat: "Art", year: "1780 - 1867", name: "J.A.D. Ingres", searchFr: "Jean-Auguste-Dominique Ingres", shortDesc: "Défenseur absolu de la ligne.", longDesc: "Déformait délibérément l'anatomie pour atteindre la perfection esthétique." },
+            { id: "gericault", era: "XIXe Siècle", order: 1819, cat: "Art", year: "1791 - 1824", name: "Théodore Géricault", searchFr: "Théodore Géricault", shortDesc: "Peinture de l'impact.", longDesc: "Choqua Paris en peignant de vrais cadavres pour 'Le Radeau de La Méduse'." },
+            { id: "delacroix", era: "XIXe Siècle", order: 1830, cat: "Art", year: "1798 - 1863", name: "Eugène Delacroix", searchFr: "Eugène_Delacroix", shortDesc: "Leader du Romantisme.", longDesc: "Peignit 'La Liberté guidant le peuple' avec des touches féroces et vibrantes." },
+            { id: "courbet", era: "XIXe Siècle", order: 1850, cat: "Art", year: "1819 - 1877", name: "Gustave Courbet", searchFr: "Gustave Courbet", shortDesc: "Réalisme politique.", longDesc: "Osait peindre d'immenses toiles de modestes casseurs de pierres." },
+            { id: "manet", era: "XIXe Siècle", order: 1863, cat: "Art", year: "1832 - 1883", name: "Édouard Manet", searchFr: "Édouard Manet", shortDesc: "Précurseur du moderne.", longDesc: "Scandalisa avec 'Olympia', remplaçant le nu mythique par la crudité urbaine." },
+            { id: "monet", era: "XIXe Siècle", order: 1874, cat: "Art", year: "1840 - 1926", name: "Claude Monet", searchFr: "Claude_Monet", shortDesc: "Père de l'Impressionnisme.", longDesc: "Obsédé par la lumière éphémère (Nymphéas) menant la peinture à l'abstrait." },
+            { id: "renoir", era: "XIXe Siècle", order: 1876, cat: "Art", year: "1841 - 1919", name: "Pierre-Auguste Renoir", searchFr: "Auguste_Renoir", shortDesc: "Peintre de la joie.", longDesc: "Hymne vibrant à la danse dominicale urbaine (Bal du moulin de la Galette)." },
+            { id: "degas", era: "XIXe Siècle", order: 1878, cat: "Art", year: "1834 - 1917", name: "Edgar Degas", searchFr: "Edgar Degas", shortDesc: "L'observateur cynique.", longDesc: "Scrutait la douleur articulaire des jeunes danseuses de l'Opéra." },
+            { id: "cezanne", era: "XIXe Siècle", order: 1890, cat: "Art", year: "1839 - 1906", name: "Paul Cézanne", searchFr: "Paul_Cézanne", shortDesc: "Géant post-impressionniste.", longDesc: "'Solidifia' la peinture en cylindres, pont intellectuel vers le Cubisme." },
+            { id: "gauguin", era: "XIXe Siècle", order: 1891, cat: "Art", year: "1848 - 1903", name: "Paul Gauguin", searchFr: "Paul Gauguin", shortDesc: "Le primitiviste exilé.", longDesc: "Utilisa de grands aplats de couleurs pures pour exprimer le mysticisme polynésien." },
+            { id: "rodin", era: "XIXe Siècle", order: 1902, cat: "Art", year: "1840 - 1917", name: "Auguste Rodin", searchFr: "Auguste Rodin", shortDesc: "Le Titan de la sculpture.", longDesc: "Avec 'Le Penseur', il rendit visible la rugosité de la matière et la tension." },
+            { id: "matisse", era: "XXe Siècle", order: 1905, cat: "Art", year: "1869 - 1954", name: "Henri Matisse", searchFr: "Henri Matisse", shortDesc: "Leader des 'Fauves'.", longDesc: "Libéra la couleur de son rôle descriptif (visages verts, rouges purs)." },
+            { id: "duchamp", era: "XXe Siècle", order: 1917, cat: "Art", year: "1887 - 1968", name: "Marcel Duchamp", searchFr: "Marcel Duchamp", shortDesc: "Le dynamiteur conceptuel.", longDesc: "Avec son Urinoir, il décida que c'est l'intention, non la technique, qui fait l'œuvre." },
+            { id: "klein", era: "XXe Siècle", order: 1960, cat: "Art", year: "1928 - 1962", name: "Yves Klein", searchFr: "Yves Klein", shortDesc: "Visionnaire de l'immatériel.", longDesc: "Breveta son propre bleu profond (IKB) pour d'énormes toiles monochromes." },
+            { id: "jr", era: "Époque Contemporaine", order: 2015, cat: "Art", year: "1983 - Présent", name: "JR", searchFr: "JR (artiste)", shortDesc: "Star du Street-Art.", longDesc: "Colle des portraits colossaux de parfaits inconnus sur l'architecture urbaine." },
+            
+            // CINÉMA (Art)
+            { id: "lumiere", era: "Début du XXe Siècle", order: 1895, cat: "Art", year: "1862 - 1954", name: "Frères Lumière", searchFr: "Frères_Lumière", shortDesc: "Inventeurs du Cinéma.", longDesc: "Créèrent la magie de la 'projection collective' publique sur grand écran." },
+            { id: "melies", era: "Début du XXe Siècle", order: 1902, cat: "Art", year: "1861 - 1938", name: "Georges Méliès", searchFr: "Georges Méliès", shortDesc: "Le magicien des effets spéciaux.", longDesc: "Inventa le montage et la science-fiction avec 'Le Voyage dans la Lune'." },
+            { id: "aliceguy", era: "Début du XXe Siècle", order: 1896, cat: "Art", year: "1873 - 1968", name: "Alice Guy", searchFr: "Alice Guy", shortDesc: "La première réalisatrice.", longDesc: "Comprit avant tous que le cinéma pouvait raconter des fictions complexes." },
+            { id: "renoir_cinema", era: "XXe Siècle", order: 1937, cat: "Art", year: "1894 - 1979", name: "Jean Renoir", searchFr: "Jean Renoir", shortDesc: "Réalisme poétique.", longDesc: "Son chef-d'œuvre pacifiste 'La Grande Illusion' a marqué l'histoire." },
+            { id: "carne", era: "XXe Siècle", order: 1945, cat: "Art", year: "1906 - 1996", name: "Marcel Carné", searchFr: "Marcel Carné", shortDesc: "Artisan de l'Âge d'Or.", longDesc: "Tourna clandestinement 'Les Enfants du Paradis' sous l'Occupation nazie." },
+            { id: "cocteau", era: "XXe Siècle", order: 1946, cat: "Art", year: "1889 - 1963", name: "Jean Cocteau", searchFr: "Jean Cocteau", shortDesc: "Le poète dandy.", longDesc: "Injecta le mythe pur sur pellicule avec 'La Belle et la Bête'." },
+            { id: "truffaut", era: "XXe Siècle", order: 1959, cat: "Art", year: "1932 - 1984", name: "François Truffaut", searchFr: "François_Truffaut", shortDesc: "L'âme de la Nouvelle Vague.", longDesc: "Imposa le réalisateur comme un 'Auteur' avec 'Les 400 Coups'." },
+            { id: "godard", era: "XXe Siècle", order: 1960.5, cat: "Art", year: "1930 - 2022", name: "Jean-Luc Godard", searchFr: "Jean-Luc Godard", shortDesc: "Théoricien révolutionnaire.", longDesc: "Détruisit les règles classiques d'Hollywood (faux raccords, déconstruction)." },
+            { id: "varda", era: "XXe Siècle", order: 1962, cat: "Art", year: "1928 - 2019", name: "Agnès Varda", searchFr: "Agnès Varda", shortDesc: "Grand-mère de la Nouvelle Vague.", longDesc: "Captait la réalité sociale brute avec des cadrages photographiques purs." },
+            { id: "gabin", era: "XXe Siècle", order: 1938, cat: "Art", year: "1904 - 1976", name: "Jean Gabin", searchFr: "Jean Gabin", shortDesc: "Patriarche du cinéma.", longDesc: "Incarne la classe ouvrière tragique et bienveillante d'avant-guerre." },
+            { id: "delon", era: "XXe Siècle", order: 1967, cat: "Art", year: "1935 - Présent", name: "Alain Delon", searchFr: "Alain Delon", shortDesc: "Le Samouraï.", longDesc: "Quintessence de la beauté glaciale et du tueur muet dans le polar français." },
+            { id: "belmondo", era: "XXe Siècle", order: 1960.6, cat: "Art", year: "1933 - 2021", name: "Jean-Paul Belmondo", searchFr: "Jean-Paul Belmondo", shortDesc: "'Bébel', le casse-cou.", longDesc: "Superstar physique hyperpopulaire et icône insolente du cinéma d'action." },
+            { id: "bardot", era: "XXe Siècle", order: 1956, cat: "Art", year: "1934 - Présent", name: "Brigitte Bardot", searchFr: "Brigitte Bardot", shortDesc: "Sex-symbol émancipée.", longDesc: "Provoqua un choc culturel planétaire avant de se vouer à la cause animale." },
+            { id: "deneuve", era: "XXe Siècle", order: 1964, cat: "Art", year: "1943 - Présent", name: "Catherine Deneuve", searchFr: "Catherine Deneuve", shortDesc: "L'élégance glaciale.", longDesc: "Muse des cinéastes les plus subversifs (Buñuel)." },
+            { id: "funes", era: "XXe Siècle", order: 1966, cat: "Art", year: "1914 - 1983", name: "Louis de Funès", searchFr: "Louis de Funès", shortDesc: "Le tyran comique.", longDesc: "Son jeu hystérique en fait un monstre sacré inégalable de la comédie." },
+            { id: "depardieu", era: "XXe Siècle", order: 1990, cat: "Art", year: "1948 - Présent", name: "Gérard Depardieu", searchFr: "Gérard Depardieu", shortDesc: "L'Ogre prodigieux.", longDesc: "Présence physique massive alliée à une immense et délicate sensibilité poétique." },
+            { id: "besson", era: "XXe Siècle", order: 1994, cat: "Art", year: "1959 - Présent", name: "Luc Besson", searchFr: "Luc Besson", shortDesc: "Le 'Cinéma du Look'.", longDesc: "Ses superproductions hollywoodiennes ont dominé l'export (Léon)." },
+            { id: "cotillard", era: "Époque Contemporaine", order: 2007.5, cat: "Art", year: "1975 - Présent", name: "Marion Cotillard", searchFr: "Marion Cotillard", shortDesc: "Conquérante des Oscars.", longDesc: "Sa métamorphose stupéfiante en Edith Piaf lui a ouvert l'Amérique." },
+            { id: "sy", era: "Époque Contemporaine", order: 2011, cat: "Art", year: "1978 - Présent", name: "Omar Sy", searchFr: "Omar Sy", shortDesc: "Le visage le plus populaire.", longDesc: "Lancé par 'Intouchables', il est l'acteur moderne le plus iconique (Lupin)." },
+            { id: "seydoux", era: "Époque Contemporaine", order: 2013.5, cat: "Art", year: "1985 - Présent", name: "Léa Seydoux", searchFr: "Léa Seydoux", shortDesc: "L'ambiguïté hypnotique.", longDesc: "Muse du cinéma d'auteur d'avant-garde et redoutable Bond Girl." },
+
+            // MUSIQUE, POP CULTURE ET GLOBAUX
+            { id: "lully", era: "Grand Siècle", order: 1670, cat: "Pop Culture", year: "1632 - 1687", name: "Jean-Baptiste Lully", searchFr: "Jean-Baptiste Lully", shortDesc: "Créateur de l'Opéra français.", longDesc: "Italien devenu surintendant musical tyrannique de Louis XIV." },
+            { id: "rameau", era: "Siècle des Lumières", order: 1733, cat: "Pop Culture", year: "1683 - 1764", name: "Jean-Philippe Rameau", searchFr: "Jean-Philippe Rameau", shortDesc: "Théoricien de l'harmonie.", longDesc: "A codifié mathématiquement l'utilisation des accords occidentaux classiques." },
+            { id: "berlioz", era: "XIXe Siècle", order: 1830.5, cat: "Pop Culture", year: "1803 - 1869", name: "Hector Berlioz", searchFr: "Hector Berlioz", shortDesc: "Monstre de l'orchestration.", longDesc: "Sa folle 'Symphonie Fantastique' décrit une overdose d'opium en musique." },
+            { id: "gounod", era: "XIXe Siècle", order: 1859, cat: "Pop Culture", year: "1818 - 1893", name: "Charles Gounod", searchFr: "Charles Gounod", shortDesc: "Pilier romantique.", longDesc: "Composa l'élégante mélodie de l''Ave Maria' sur un prélude de Bach." },
+            { id: "bizet", era: "XIXe Siècle", order: 1875, cat: "Pop Culture", year: "1838 - 1875", name: "Georges Bizet", searchFr: "Georges Bizet", shortDesc: "Carmen.", longDesc: "La crudité de son opéra scandalisa Paris avant de devenir immortelle." },
+            { id: "faure", era: "XIXe Siècle", order: 1887, cat: "Pop Culture", year: "1845 - 1924", name: "Gabriel Fauré", searchFr: "Gabriel Fauré", shortDesc: "Maître de la mélodie vocale.", longDesc: "Son 'Requiem' raconte la mort comme une douce et lumineuse libération." },
+            { id: "debussy", era: "XXe Siècle", order: 1905, cat: "Pop Culture", year: "1862 - 1918", name: "Claude Debussy", searchFr: "Claude_Debussy", shortDesc: "Impressionnisme musical.", longDesc: "Dynamita l'harmonie classique en utilisant les silences comme vraies couleurs." },
+            { id: "ravel", era: "XXe Siècle", order: 1928, cat: "Pop Culture", year: "1875 - 1937", name: "Maurice Ravel", searchFr: "Maurice Ravel", shortDesc: "Orfèvre de l'orchestre.", longDesc: "Connu pour l'hypnotique Boléro au gigantesque crescendo final." },
+            { id: "satie", era: "XXe Siècle", order: 1888, cat: "Pop Culture", year: "1866 - 1925", name: "Erik Satie", searchFr: "Erik Satie", shortDesc: "Excentrique minimaliste.", longDesc: "Ses 'Gymnopédies' sont complètement nues et d'une lenteur désarmante." },
+            { id: "messiaen", era: "XXe Siècle", order: 1941, cat: "Pop Culture", year: "1908 - 1992", name: "Olivier Messiaen", searchFr: "Olivier Messiaen", shortDesc: "Mystique et ornithologue.", longDesc: "Transcrivait avec exactitude le chant des oiseaux dans ses partitions." },
+            { id: "piaf", era: "XXe Siècle", order: 1946, cat: "Pop Culture", year: "1915 - 1963", name: "Édith Piaf", searchFr: "Édith_Piaf", shortDesc: "La voix tragique de Paris.", longDesc: "Chanta l'amour fatal, devenant l'âme sonore de la nation (La Vie en Rose)." },
+            { id: "brassens", era: "XXe Siècle", order: 1952.5, cat: "Pop Culture", year: "1921 - 1981", name: "Georges Brassens", searchFr: "Georges Brassens", shortDesc: "L'anarchiste tendre.", longDesc: "Fustigeait avec humour les curés et la morale bourgeoise à la guitare." },
+            { id: "aznavour", era: "XXe Siècle", order: 1960.8, cat: "Pop Culture", year: "1924 - 2018", name: "Charles Aznavour", searchFr: "Charles Aznavour", shortDesc: "Le Sinatra français.", longDesc: "Auteur de 1000 chansons, il a vendu des millions de disques dans le monde." },
+            { id: "gainsbourg", era: "XXe Siècle", order: 1969, cat: "Pop Culture", year: "1928 - 1991", name: "Serge Gainsbourg", searchFr: "Serge_Gainsbourg", shortDesc: "Génie rebelle.", longDesc: "Vampirisa jazz, pop et reggae avec des textes de provocation cynique." },
+            { id: "hallyday", era: "XXe Siècle", order: 1960.9, cat: "Pop Culture", year: "1943 - 2017", name: "Johnny Hallyday", searchFr: "Johnny Hallyday", shortDesc: "Le Titan du Rock.", longDesc: "Véritable religion de masse en France, il a importé le Rock'n'Roll." },
+            { id: "dalida", era: "XXe Siècle", order: 1970, cat: "Pop Culture", year: "1933 - 1987", name: "Dalida", searchFr: "Dalida", shortDesc: "Diva disco flamboyante.", longDesc: "Son immense charisme cachait une vie intime marquée par de profonds traumatismes." },
+            { id: "jarre", era: "XXe Siècle", order: 1976, cat: "Pop Culture", year: "1948 - Présent", name: "Jean-Michel Jarre", searchFr: "Jean-Michel Jarre", shortDesc: "Pionnier cosmique de l'électro.", longDesc: "Ses mégaconcerts en plein air (lasers, synthétiseurs) battent des records." },
+            { id: "daftpunk", era: "Époque Contemporaine", order: 1997, cat: "Pop Culture", year: "1993 - 2021", name: "Daft Punk", searchFr: "Daft_Punk", shortDesc: "Le duo casqué.", longDesc: "Pionniers de la French Touch qui ont dominé la musique dance globale." },
+            { id: "guetta", era: "Époque Contemporaine", order: 2009, cat: "Pop Culture", year: "1967 - Présent", name: "David Guetta", searchFr: "David_Guetta", shortDesc: "DJ roi de l'EDM.", longDesc: "A imposé les sonorités club européennes au sommet de la pop américaine." },
+            { id: "farmer", era: "Époque Contemporaine", order: 1988, cat: "Pop Culture", year: "1961 - Présent", name: "Mylène Farmer", searchFr: "Mylène Farmer", shortDesc: "Records de ventes.", longDesc: "Cultive le mystère avec des textes sombres et des shows pharaoniques." },
+            { id: "djsnake", era: "Époque Contemporaine", order: 2015.5, cat: "Pop Culture", year: "1986 - Présent", name: "DJ Snake", searchFr: "DJ Snake", shortDesc: "Le souverain de la Trap.", longDesc: "Ses hits cumulent des milliards de streams sur les plateformes mondiales." },
+            { id: "gojira", era: "Époque Contemporaine", order: 2016, cat: "Pop Culture", year: "1996 - Présent", name: "Gojira", searchFr: "Gojira", shortDesc: "Géants du Death Metal.", longDesc: "Groupe écologiste acclamé, impressionnant lors des JO 2024." },
+            { id: "nakamura", era: "Époque Contemporaine", order: 2018.5, cat: "Pop Culture", year: "1995 - Présent", name: "Aya Nakamura", searchFr: "Aya Nakamura", shortDesc: "La star R&B la plus écoutée.", longDesc: "Son afro-pop (Djadja) a bousculé le conservatisme classique français." },
+            { id: "stromae", era: "Époque Contemporaine", order: 2013, cat: "Pop Culture", year: "1985 - Présent", name: "Stromae", searchFr: "Stromae", shortDesc: "Génie créatif francophone.", longDesc: "Camoufle des textes désespérés sous des rythmes dance euphoriques (Papaoutai)." },
+            { id: "luciani", era: "Époque Contemporaine", order: 2018.6, cat: "Pop Culture", year: "1992 - Présent", name: "Clara Luciani", searchFr: "Clara Luciani", shortDesc: "Princesse disco-pop chic.", longDesc: "A remis au goût du jour la disco avec son tube féministe 'La Grenade'." },
+
+            // TV (Pop Culture)
+            { id: "drucker", era: "XXe Siècle", order: 1980, cat: "Pop Culture", year: "1942 - Présent", name: "Michel Drucker", searchFr: "Michel Drucker", shortDesc: "Le patriarche rassurant.", longDesc: "Sur son mythique canapé rouge, il a interviewé l'histoire culturelle de la France." },
+            { id: "brogniart", era: "Époque Contemporaine", order: 2001, cat: "Pop Culture", year: "1967 - Présent", name: "Denis Brogniart", searchFr: "Denis_Brogniart", shortDesc: "L'impitoyable maître de Koh-Lanta.", longDesc: "Ses sentences laconiques sont gravées dans la pop culture des jeunes." },
+            { id: "hanouna", era: "Époque Contemporaine", order: 2010, cat: "Pop Culture", year: "1974 - Présent", name: "Cyril Hanouna", searchFr: "Cyril_Hanouna", shortDesc: "Animateur ultra-polémique.", longDesc: "Mélange farces, clashs et populisme (TPMP)." },
+            { id: "barthes", era: "Époque Contemporaine", order: 2016.5, cat: "Pop Culture", year: "1974 - Présent", name: "Yann Barthès", searchFr: "Yann Barthès", shortDesc: "Leader ironique de 'Quotidien'.", longDesc: "Démonte la communication politique mêlée aux stars mondiales." },
+            { id: "salame", era: "Époque Contemporaine", order: 2020, cat: "Pop Culture", year: "1979 - Présent", name: "Léa Salamé", searchFr: "Léa_Salamé", shortDesc: "L'intervieweuse pugnace.", longDesc: "Domine le ring du débat du samedi soir face aux politiques et artistes." },
+
+            // SPORT (Pop Culture)
+            { id: "coubertin", era: "XIXe Siècle", order: 1896.5, cat: "Pop Culture", year: "1863 - 1937", name: "Pierre de Coubertin", searchFr: "Pierre de Coubertin", shortDesc: "Inventeur des JO modernes.", longDesc: "A dessiné les Cinq Anneaux en croyant fermement à l'idéal éducatif." },
+            { id: "lenglen", era: "Début du XXe Siècle", order: 1920, cat: "Pop Culture", year: "1899 - 1938", name: "Suzanne Lenglen", searchFr: "Suzanne Lenglen", shortDesc: "La 'Divine' du tennis.", longDesc: "Imposa le style fluide et dynamita l'étiquette vestimentaire stricte." },
+            { id: "lacoste", era: "Début du XXe Siècle", order: 1925, cat: "Pop Culture", year: "1904 - 1996", name: "René Lacoste", searchFr: "René Lacoste", shortDesc: "Le 'Crocodile'.", longDesc: "Légende du tennis et inventeur de l'iconique polo résistant et aéré." },
+            { id: "cerdan", era: "XXe Siècle", order: 1948, cat: "Pop Culture", year: "1916 - 1949", name: "Marcel Cerdan", searchFr: "Marcel Cerdan", shortDesc: "Le bombardier de la boxe.", longDesc: "Amour tragique d'Édith Piaf, fauché jeune dans un accident d'avion." },
+            { id: "anquetil", era: "XXe Siècle", order: 1964.5, cat: "Pop Culture", year: "1934 - 1987", name: "Jacques Anquetil", searchFr: "Jacques Anquetil", shortDesc: "Le mathématicien du cyclisme.", longDesc: "Premier coureur à remporter 5 Tours de France avec une froideur analytique." },
+            { id: "hinault", era: "XXe Siècle", order: 1985, cat: "Pop Culture", year: "1954 - Présent", name: "Bernard Hinault", searchFr: "Bernard Hinault", shortDesc: "Le Blaireau.", longDesc: "Dernier coureur français à avoir triomphé brutalement du Tour (1985)." },
+            { id: "platini", era: "XXe Siècle", order: 1984.5, cat: "Pop Culture", year: "1955 - Présent", name: "Michel Platini", searchFr: "Michel Platini", shortDesc: "Le majestueux 'Platoche'.", longDesc: "Maître des coups francs, mena la France au sacre européen de 1984." },
+            { id: "zidane", era: "Époque Contemporaine", order: 1998, cat: "Pop Culture", year: "1972 - Présent", name: "Zinédine Zidane", searchFr: "Zinédine_Zidane", shortDesc: "Le dieu du foot (Zizou).", longDesc: "Héros du sacre mondial de 1998, un génie chorégraphe de l'équipe tricolore." },
+            { id: "perec", era: "Époque Contemporaine", order: 1996.5, cat: "Pop Culture", year: "1968 - Présent", name: "Marie-José Pérec", searchFr: "Marie-José Pérec", shortDesc: "La 'Gazelle'.", longDesc: "Inarrêtable au sprint, unique française avec trois médailles d'or olympiques." },
+            { id: "riner", era: "Époque Contemporaine", order: 2012.5, cat: "Pop Culture", year: "1989 - Présent", name: "Teddy Riner", searchFr: "Teddy Riner", shortDesc: "Le colosse invincible.", longDesc: "Un palmarès vertigineux qui le consacre comme le dieu des poids lourds au judo." },
+            { id: "parker", era: "Époque Contemporaine", order: 2007.8, cat: "Pop Culture", year: "1982 - Présent", name: "Tony Parker", searchFr: "Tony Parker", shortDesc: "L'exportation la plus réussie.", longDesc: "Meneur de jeu supersonique, quadruple champion NBA aux USA." },
+            { id: "fourcade", era: "Époque Contemporaine", order: 2018, cat: "Pop Culture", year: "1988 - Présent", name: "Martin Fourcade", searchFr: "Martin Fourcade", shortDesc: "La machine des neiges.", longDesc: "Roi impitoyable du biathlon hivernal, tireur d'élite." },
+            { id: "dupont", era: "Époque Contemporaine", order: 2021.5, cat: "Pop Culture", year: "1996 - Présent", name: "Antoine Dupont", searchFr: "Antoine Dupont", shortDesc: "Le métronome du rugby.", longDesc: "Élu meilleur joueur au monde grâce à sa vitesse fulgurante et sa vision." },
+            { id: "mbappe", era: "Époque Contemporaine", order: 2018.1, cat: "Pop Culture", year: "1998 - Présent", name: "Kylian Mbappé", searchFr: "Kylian_Mbappé", shortDesc: "L'éclair foudroyant.", longDesc: "Terrifie les défenses par sa vitesse irréelle, champion du monde à 19 ans." }
+        ];
+
+        // --- SYSTÈME DOM ---
+        const trackContainer = document.getElementById('track-container');
+        const navigatorBar = document.getElementById('navigator');
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        const viewport = document.getElementById('viewport');
+        const modalOverlay = document.getElementById('modal-overlay');
+
+        const catStyles = {
+            "Histoire": "border-cat-storia text-cat-storia cat-storia",
+            "Littérature": "border-cat-letteratura text-cat-letteratura cat-letteratura",
+            "Art": "border-cat-arte text-cat-arte cat-arte",
+            "Science": "border-cat-scienza text-cat-scienza cat-scienza",
+            "Pop Culture": "border-cat-pop text-cat-pop cat-pop"
+        };
+
+        let currentZoom = 1;
+
+        function initApp() {
+            database.sort((a, b) => a.order - b.order);
+
+            const epoche = [...new Set(database.map(item => item.era))];
+            let currentEraTracker = "";
+
+            database.forEach((item, index) => {
+                if (item.era !== currentEraTracker) {
+                    const eraContainer = document.createElement('div');
+                    eraContainer.className = 'era-container';
+                    
+                    const eraMarker = document.createElement('div');
+                    eraMarker.className = `era-marker`;
+                    eraMarker.innerText = item.era;
+                    
+                    eraContainer.appendChild(eraMarker);
+                    trackContainer.appendChild(eraContainer);
+                    
+                    currentEraTracker = item.era;
+                }
+
+                const isTop = index % 2 === 0;
+                const styleClasses = catStyles[item.cat].split(' ');
+                const borderColor = styleClasses[0];
+                const badgeColor = styleClasses[2];
+
+                const nodeHTML = document.createElement('div');
+                nodeHTML.className = `time-node filter-target`;
+                nodeHTML.dataset.cat = item.cat;
+                nodeHTML.dataset.era = item.era;
+
+                const transPixel = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Crect width='1' height='1' fill='%230f172a'/%3E%3C/svg%3E";
+
+                const cardHTML = `
+                    <div class="card ${borderColor}">
+                        <img class="card-img lazy-img" data-name="${item.name}" data-searchfr="${item.searchFr}" src="${transPixel}" alt="Photo">
+                        <div class="flex justify-between items-start mb-1 gap-1">
+                            <span class="text-[9px] font-bold uppercase tracking-wider ${badgeColor} px-1.5 py-0.5 rounded leading-none shrink-0">${item.cat}</span>
+                            <span class="text-[10px] text-slate-300 font-bold leading-tight text-right break-words">${item.year}</span>
+                        </div>
+                        <h3 class="text-[14px] font-bold text-white leading-tight font-serif mt-1">${item.name}</h3>
+                    </div>
+                `;
+
+                if (isTop) {
+                    nodeHTML.innerHTML = `
+                        <div class="node-top">${cardHTML}</div>
+                        <div class="connector top"></div>
+                        <div class="axis-point"></div>
+                        <div class="node-bottom"></div>
+                    `;
+                } else {
+                    nodeHTML.innerHTML = `
+                        <div class="node-top"></div>
+                        <div class="axis-point"></div>
+                        <div class="connector bottom"></div>
+                        <div class="node-bottom">${cardHTML}</div>
+                    `;
+                }
+
+                const cardElement = nodeHTML.querySelector('.card');
+                cardElement.addEventListener('click', () => openModal(item));
+
+                trackContainer.appendChild(nodeHTML);
+                observer.observe(nodeHTML);
+            });
+
+            epoche.forEach(era => {
+                const btn = document.createElement('div');
+                btn.className = 'era-btn';
+                btn.innerText = era;
+                btn.onclick = () => scrollToEra(era, btn);
+                navigatorBar.appendChild(btn);
+            });
+            if(navigatorBar.firstElementChild) navigatorBar.firstElementChild.classList.add('active');
+
+            applyZoom(0); 
+
+            setTimeout(() => {
+                const hint = document.getElementById('zoom-hint');
+                if(hint) hint.style.opacity = '0';
+            }, 5000);
+        }
+
+        const imageQueue = [];
+        let isFetching = false;
+
+        function queueImage(imgElement, searchFr, name) {
+            imageQueue.push({ imgElement, searchFr, name });
+            if (!isFetching) processQueue();
+        }
+
+        async function processQueue() {
+            isFetching = true;
+            while (imageQueue.length > 0) {
+                const { imgElement, searchFr, name } = imageQueue.shift();
+                try {
+                    const url = `https://fr.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(searchFr)}&prop=pageimages&pithumbsize=400&format=json&origin=*&redirects=1`;
+                    const res = await fetch(url);
+                    const data = await res.json();
+                    
+                    let imageUrl = null;
+                    if (data.query && data.query.pages) {
+                        const pages = Object.values(data.query.pages);
+                        if (pages.length > 0 && pages[0].thumbnail) {
+                            imageUrl = pages[0].thumbnail.source;
+                        }
+                    }
+                    
+                    if (imageUrl) {
+                        imgElement.src = imageUrl;
+                    } else {
+                        const cleanName = name.split('(')[0].trim();
+                        imgElement.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanName)}&background=1e293b&color=fff&size=400&font-size=0.33`;
+                    }
+                } catch (e) {
+                    const cleanName = name.split('(')[0].trim();
+                    imgElement.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanName)}&background=1e293b&color=fff&size=400&font-size=0.33`;
+                }
+                
+                await new Promise(r => setTimeout(r, 150));
+            }
+            isFetching = false;
+        }
+
+        const observer = new IntersectionObserver((entries, obs) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const img = entry.target.querySelector('.lazy-img');
+                    if(img && img.dataset.searchfr) {
+                        queueImage(img, img.dataset.searchfr, img.dataset.name);
+                        delete img.dataset.searchfr;
+                    }
+                }
+            });
+        }, { threshold: 0, rootMargin: '0px 1000px 0px 1000px' }); 
+
+        let isDown = false;
+        let startX;
+        let scrollLeftPos;
+
+        viewport.addEventListener('mousedown', (e) => {
+            isDown = true;
+            startX = e.pageX - viewport.offsetLeft;
+            scrollLeftPos = viewport.scrollLeft;
+        });
+        viewport.addEventListener('mouseleave', () => isDown = false);
+        viewport.addEventListener('mouseup', () => isDown = false);
+        viewport.addEventListener('mousemove', (e) => {
+            if (!isDown) return;
+            e.preventDefault();
+            const x = e.pageX - viewport.offsetLeft;
+            viewport.scrollLeft = scrollLeftPos - ((x - startX) * 2); 
+        });
+
+        // ZOOM EXPONENTIEL
+        viewport.addEventListener("wheel", (evt) => {
+            if (evt.ctrlKey || evt.metaKey) {
+                evt.preventDefault();
+                let zoomStep = currentZoom * 0.15; 
+                if (zoomStep < 0.01) zoomStep = 0.01;
+                let deltaZoom = evt.deltaY > 0 ? -zoomStep : zoomStep;
+                
+                let rect = viewport.getBoundingClientRect();
+                let mouseX = evt.clientX - rect.left;
+                let contentX = viewport.scrollLeft + mouseX; 
+                let oldZoom = currentZoom;
+                
+                applyZoom(deltaZoom);
+                
+                let ratio = currentZoom / oldZoom;
+                let newContentX = contentX * ratio;
+                viewport.scrollLeft = newContentX - mouseX;
+            } else {
+                evt.preventDefault();
+                viewport.scrollLeft += evt.deltaY * 2; 
+            }
+        }, { passive: false }); 
+
+        // PINCH TO ZOOM MOBILE
+        let initialPinchDistance = null;
+        let initialZoomAtPinchStart = 1;
+        let pinchCenterX = 0;
+        let pinchScrollStart = 0;
+
+        viewport.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                initialPinchDistance = Math.hypot(
+                    e.touches[0].pageX - e.touches[1].pageX,
+                    e.touches[0].pageY - e.touches[1].pageY
+                );
+                initialZoomAtPinchStart = currentZoom;
+                
+                let rect = viewport.getBoundingClientRect();
+                pinchCenterX = ((e.touches[0].pageX + e.touches[1].pageX) / 2) - rect.left;
+                pinchScrollStart = viewport.scrollLeft + pinchCenterX;
+            }
+        }, { passive: true });
+
+        viewport.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && initialPinchDistance) {
+                e.preventDefault();
+                const currentDistance = Math.hypot(
+                    e.touches[0].pageX - e.touches[1].pageX,
+                    e.touches[0].pageY - e.touches[1].pageY
+                );
+                const zoomFactor = currentDistance / initialPinchDistance;
+                
+                let delta = (initialZoomAtPinchStart * zoomFactor) - currentZoom;
+                let oldZoom = currentZoom;
+                
+                applyZoom(delta); 
+                
+                let ratio = currentZoom / oldZoom;
+                let newContentX = pinchScrollStart * ratio;
+                viewport.scrollLeft = newContentX - pinchCenterX;
+                pinchScrollStart = newContentX; 
+            }
+        }, { passive: false });
+
+        viewport.addEventListener('touchend', (e) => {
+            if (e.touches.length < 2) initialPinchDistance = null;
+        });
+
+        function applyZoom(delta) {
+            currentZoom += delta;
+            if(currentZoom < 0.01) currentZoom = 0.01; 
+            if(currentZoom > 3) currentZoom = 3;
+            
+            document.documentElement.style.setProperty('--zoom', currentZoom);
+
+            document.body.classList.remove('zoom-detail', 'zoom-mid', 'zoom-macro');
+            
+            if (currentZoom >= 0.7) {
+                document.body.classList.add('zoom-detail'); 
+            } else if (currentZoom >= 0.2) {
+                document.body.classList.add('zoom-mid');    
+            } else {
+                document.body.classList.add('zoom-macro');  
+            }
+        }
+
+        function scrollToEra(eraName, btnElement) {
+            document.querySelectorAll('.era-btn').forEach(b => b.classList.remove('active'));
+            if(btnElement) btnElement.classList.add('active');
+
+            const targetNode = document.querySelector(`.time-node[data-era="${eraName}"]`);
+            if(targetNode) {
+                const scrollLeft = targetNode.offsetLeft - (viewport.clientWidth / 2) + (targetNode.clientWidth / 2);
+                viewport.scrollTo({ left: scrollLeft, behavior: 'smooth' });
+            }
+        }
+
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                filterBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                
+                const selectedCat = btn.dataset.filter;
+                document.querySelectorAll('.filter-target').forEach(node => {
+                    if (selectedCat === 'Tous' || node.dataset.cat === selectedCat) {
+                        node.classList.remove('dimmed');
+                    } else {
+                        node.classList.add('dimmed'); 
+                    }
+                });
+            });
+        });
+
+        function openModal(item) {
+            document.getElementById('modal-title').innerText = item.name;
+            document.getElementById('modal-year').innerText = item.year;
+            document.getElementById('modal-short').innerText = item.shortDesc;
+            document.getElementById('modal-long').innerText = item.longDesc;
+            
+            const badgeClass = catStyles[item.cat].split(' ')[2];
+            const catEl = document.getElementById('modal-category');
+            catEl.innerText = item.cat;
+            catEl.className = `inline-block px-3 py-1 rounded text-[10px] md:text-xs font-bold uppercase tracking-wider mb-2 md:mb-3 ${badgeClass}`;
+
+            document.getElementById('modal-link').href = `https://fr.wikipedia.org/wiki/${encodeURIComponent(item.searchFr)}`;
+            
+            const imgEl = document.getElementById('modal-img');
+            imgEl.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Crect width='1' height='1' fill='%23e2e8f0'/%3E%3C/svg%3E"; 
+            
+            queueImage(imgEl, item.searchFr, item.name); 
+
+            modalOverlay.classList.add('active');
+        }
+
+        document.getElementById('close-modal').addEventListener('click', () => modalOverlay.classList.remove('active'));
+        modalOverlay.addEventListener('click', (e) => {
+            if(e.target === modalOverlay) modalOverlay.classList.remove('active');
+        });
+
+        initApp();
+
+    </script>
+</body>
+</html>
